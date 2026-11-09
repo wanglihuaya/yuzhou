@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 
 import { AppToaster } from '../components/AppToaster'
 import { AudioPlayerProvider } from '../components/AudioPlayer'
+import { TranscriptProvider } from '../components/TranscriptProvider'
 import Footer from '../components/Footer'
 import Header from '../components/Header'
 import { LibraryProvider } from '../components/LibraryProvider'
@@ -23,6 +24,14 @@ import {
 } from '../lib/site'
 
 import appCss from '../styles.css?url'
+
+// Server-only side effect with no UI of its own; the import is dropped from the
+// client bundle because the module uses node:path and node:sqlite.
+if (import.meta.env.SSR) {
+  void import('../server/transcriptWorker').then(({ startTranscriptWorker }) =>
+    startTranscriptWorker(),
+  )
+}
 
 const OG_IMAGE = `${SITE_URL}/api/og`
 
@@ -199,15 +208,17 @@ function RootDocument({ children }: { children: ReactNode }) {
         />
       </head>
       <body className="flex min-h-dvh flex-col font-sans antialiased">
-        <AudioPlayerProvider>
-          <LibraryProvider>
-            <Header />
-            <DesktopLibrarySidebar />
-            <div className="flex w-full flex-1 flex-col">{children}</div>
-            <Footer />
-            <MobileLibrarySheet />
-          </LibraryProvider>
-        </AudioPlayerProvider>
+        <TranscriptProvider>
+          <AudioPlayerProvider>
+            <LibraryProvider>
+              <Header />
+              <DesktopLibrarySidebar />
+              <div className="flex w-full flex-1 flex-col">{children}</div>
+              <Footer />
+              <MobileLibrarySheet />
+            </LibraryProvider>
+          </AudioPlayerProvider>
+        </TranscriptProvider>
         <AppToaster />
         <Scripts />
       </body>

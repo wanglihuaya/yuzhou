@@ -12,6 +12,8 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiDownloadRouteImport } from './routes/api/download'
 import { Route as ApiOgRouteImport } from './routes/api/og'
+import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
+import { Route as ApiTranscriptsRouteImport } from './routes/api/transcripts'
 import { Route as EpisodeEidRouteImport } from './routes/episode.$eid'
 import { Route as PodcastPidRouteImport } from './routes/podcast.$pid'
 
@@ -30,6 +32,16 @@ const ApiOgRoute = ApiOgRouteImport.update({
   path: '/api/og',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTranscribeRoute = ApiTranscribeRouteImport.update({
+  id: '/api/transcribe',
+  path: '/api/transcribe',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTranscriptsRoute = ApiTranscriptsRouteImport.update({
+  id: '/api/transcripts',
+  path: '/api/transcripts',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EpisodeEidRoute = EpisodeEidRouteImport.update({
   id: '/episode/$eid',
   path: '/episode/$eid',
@@ -45,6 +57,8 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api/download': typeof ApiDownloadRoute
   '/api/og': typeof ApiOgRoute
+  '/api/transcribe': typeof ApiTranscribeRoute
+  '/api/transcripts': typeof ApiTranscriptsRoute
   '/episode/$eid': typeof EpisodeEidRoute
   '/podcast/$pid': typeof PodcastPidRoute
 }
@@ -52,6 +66,8 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api/download': typeof ApiDownloadRoute
   '/api/og': typeof ApiOgRoute
+  '/api/transcribe': typeof ApiTranscribeRoute
+  '/api/transcripts': typeof ApiTranscriptsRoute
   '/episode/$eid': typeof EpisodeEidRoute
   '/podcast/$pid': typeof PodcastPidRoute
 }
@@ -60,20 +76,37 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/api/download': typeof ApiDownloadRoute
   '/api/og': typeof ApiOgRoute
+  '/api/transcribe': typeof ApiTranscribeRoute
+  '/api/transcripts': typeof ApiTranscriptsRoute
   '/episode/$eid': typeof EpisodeEidRoute
   '/podcast/$pid': typeof PodcastPidRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/api/download' | '/api/og' | '/episode/$eid' | '/podcast/$pid'
+    | '/'
+    | '/api/download'
+    | '/api/og'
+    | '/api/transcribe'
+    | '/api/transcripts'
+    | '/episode/$eid'
+    | '/podcast/$pid'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api/download' | '/api/og' | '/episode/$eid' | '/podcast/$pid'
+  to:
+    | '/'
+    | '/api/download'
+    | '/api/og'
+    | '/api/transcribe'
+    | '/api/transcripts'
+    | '/episode/$eid'
+    | '/podcast/$pid'
   id:
     | '__root__'
     | '/'
     | '/api/download'
     | '/api/og'
+    | '/api/transcribe'
+    | '/api/transcripts'
     | '/episode/$eid'
     | '/podcast/$pid'
   fileRoutesById: FileRoutesById
@@ -82,6 +115,8 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiDownloadRoute: typeof ApiDownloadRoute
   ApiOgRoute: typeof ApiOgRoute
+  ApiTranscribeRoute: typeof ApiTranscribeRoute
+  ApiTranscriptsRoute: typeof ApiTranscriptsRoute
   EpisodeEidRoute: typeof EpisodeEidRoute
   PodcastPidRoute: typeof PodcastPidRoute
 }
@@ -109,6 +144,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiOgRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/transcribe': {
+      id: '/api/transcribe'
+      path: '/api/transcribe'
+      fullPath: '/api/transcribe'
+      preLoaderRoute: typeof ApiTranscribeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/transcripts': {
+      id: '/api/transcripts'
+      path: '/api/transcripts'
+      fullPath: '/api/transcripts'
+      preLoaderRoute: typeof ApiTranscriptsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/episode/$eid': {
       id: '/episode/$eid'
       path: '/episode/$eid'
@@ -130,6 +179,8 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiDownloadRoute: ApiDownloadRoute,
   ApiOgRoute: ApiOgRoute,
+  ApiTranscribeRoute: ApiTranscribeRoute,
+  ApiTranscriptsRoute: ApiTranscriptsRoute,
   EpisodeEidRoute: EpisodeEidRoute,
   PodcastPidRoute: PodcastPidRoute,
 }

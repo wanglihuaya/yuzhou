@@ -245,6 +245,34 @@ TanStack Start Server Function  ──►  https://www.xiaoyuzhoufm.com/episode|
 `Content-Disposition: attachment; filename*=UTF-8''…`，支持 `Range` 断点续传。
 **安全限制**：只允许 `https://*.xyzcdn.net` 与 `https://*.xiaoyuzhoufm.com`，其他域名统一返回 `403`。
 
+### `/api/transcribe` 转译代理
+
+浏览器不直接访问转译服务：播放器里的「转译」面板通过同源路由转发，接口地址与 API Key 只存在服务端
+（`TRANSCRIBE_API_URL` / `TRANSCRIBE_API_KEY` 环境变量，未设置时使用内置的默认服务）。
+
+| 方法 | 路径 | 作用 |
+| --- | --- | --- |
+| `POST` | `/api/transcribe` | 上传音频（`multipart/form-data` 的 `file` 字段），返回 `{ taskId, status, durationSec }` |
+| `GET` | `/api/transcribe?kind=status&task=<id>` | 轮询进度：`{ status, progress, stage }` |
+| `GET` | `/api/transcribe?kind=result&task=<id>` | 取结果：`{ segments: [{ start, end, speaker, text }] }` |
+| `GET` | `/api/transcribe?kind=download&format=srt\|txt&task=<id>` | 导出 SRT / TXT，带 `Content-Disposition` |
+
+安全限制：任务编号只允许 `[A-Za-z0-9_-]`，上传只接受 `.aac .amr .flac .m4a .mp3 .mp4 .ogg .opus .wav .webm .wma`，上游错误信息会转换成中文提示。
+
+### 转译共享缓存（SQLite）
+
+文字稿按 episode id 存在服务器上，**同一集全站只转译一次**，之后所有访客都直接读缓存。
+
+| 方法 | 路径 | 作用 |
+| --- | --- | --- |
+| `GET` | `/api/transcripts?id=<eid>` | 读取共享缓存，返回 `{ ok, record }`（没有则为 `null`） |
+| `PUT` | `/api/transcripts?id=<eid>` | 写入文字稿与单集页面信息（标题、播客、封面、音频地址、时长） |
+| `POST` | `/api/transcribe`（`content-type: application/json`，`{ type: "server-result", id }`） | 由服务器自己下载音频、上传、轮询并把结果写进缓存；浏览器同步拿到结果。内容为 `multipart/form-data` 时仍是普通的音频上传 |
+
+- 实现：`node:sqlite`（Node 22.5+ 内置，无需编译原生模块），单表 `transcripts`，`segments` 存 JSON；数据库默认在 `data/transcripts.db`，可用 `TRANSCRIPT_DB` 指定路径（或 `:memory:`）。`data/` 已加入 `.gitignore`。
+- 已完成的记录不会被覆盖（先完成者胜出）；没有分段的记录表示「见过但没转完」，后台 worker（`TRANSCRIPT_WORKER=off` 可关闭）会每分钟挑一集补转，失败也不会卡住下一个访客。
+- 转译服务地址与 API Key 只存在服务端：`TRANSCRIBE_API_URL` / `TRANSCRIBE_API_KEY`（未设置时用内置默认值），定义在 `src/lib/transcribe-config.ts`，代理与服务器转录共用。
+
 ## 核心文件
 
 | 文件 | 职责 |
@@ -264,6 +292,14 @@ TanStack Start Server Function  ──►  https://www.xiaoyuzhoufm.com/episode|
 | `src/components/ArchiveApp.tsx` | 页面状态、单集/播客视图、播放入口、收藏、批量下载、微信下载提示 |
 | `src/components/AudioPlayer.tsx` | 全局播放器：底部播放条、Base UI Drawer 播放器 / 队列抽屉、倍速、播放队列、Media Session |
 | `src/lib/playback-progress.ts` | 播放进度本地存储：按单集记录、5 秒节流写入、临近结尾清除 |
+| `src/routes/api/transcribe.ts` | 转译服务同源代理：流式上传、任务状态、结果、SRT/TXT 下载，API Key 只留在服务端 |
+| `src/routes/api/transcripts.ts` | 共享文字稿缓存接口：按 episode id 读取 / 写入（SQLite） |
+| `src/server/transcriptStore.ts` | SQLite 存储：建表、读写、待转译队列、输入校验 |
+| `src/server/transcriptPipeline.ts` | 服务器端转译：解析音频地址、下载、上传、轮询、写入缓存 |
+| `src/server/transcriptWorker.ts` | 后台补转：每分钟处理一集「见过但没转完」的单集 |
+| `src/lib/transcript.ts` | 文字稿数据：分段归一化（时间戳毫秒 → 秒）、服务端缓存读写、本机镜像、SRT/TXT 生成与导出 |
+| `src/components/TranscriptProvider.tsx` | 转译任务：下载音频 → 上传 → 轮询进度 → 取结果；关掉抽屉不会中断 |
+| `src/components/TranscriptPanel.tsx` | 播放器里的「转译」面板：进度、带说话人的分段列表、跟随播放自动滚动、点击跳转 |
 | `src/components/LibraryProvider.tsx` | 收藏与历史状态、`localStorage` 读写、侧边栏开关 |
 | `src/components/LibrarySidebar.tsx` | 桌面右侧浮动面板、移动端抽屉、收藏/历史 tab 与列表 |
 | `src/components/HotList.tsx` | 首页热榜列表与加载占位 |
@@ -286,7 +322,8 @@ TanStack Start Server Function  ──►  https://www.xiaoyuzhoufm.com/episode|
 ## 实现细节
 
 - **播放**：音频直接由 CDN 流式播放，不经过本站服务器。播放器挂在根布局上，切换页面不会中断；播放状态、进度与音量交给浏览器原生 `<audio>`，并通过 Media Session API 接入系统锁屏 / 媒体键。付费或私有单集不会出现播放入口。
-- **播放器与队列**：点击底部播放条展开播放器（大封面、进度、±15/30 秒、倍速、15/30/45/60 分钟睡眠定时）。移动端是底部抽屉：基于 Base UI Drawer 的 snap point，固定为视口高度的 3/5，顶部手柄可以向下拖动收起；宽屏（≥ 768px）改为右下角浮动的卡片，位于底部播放条上方并留出边距，高度更矮，从右侧滑入，点击卡片外关闭。播放列表入口是控制区下方单独一行的列表图标，打开后只有顶部详情区换成队列列表，底部播放控制保持不变；在播客页点单集播放时只把这一集放进队列；需要整张列表时，用行尾的「加入待播列表」逐集添加，或点列表底部的「加入播放列表」批量加入。小屏幕上的二级操作收进单集行尾的「更多」下拉菜单。队列可切换当前单集或清除其余条目，一集播完会自动播放队列中的下一集。队列只保存在内存中，刷新页面后重置；每集的播放进度另行持久化，刷新或稍后再播会从上次位置续上。
+- **播放器与队列**：点击底部播放条展开播放器（大封面、进度、±15/30 秒、倍速、15/30/45/60 分钟睡眠定时）。移动端是底部抽屉：基于 Base UI Drawer 的 snap point，固定为视口高度的 72%，顶部手柄可以向下拖动收起；宽屏（≥ 768px）改为 520px 宽的底部抽屉，高度为视口高度的 88%（最高 760px），同样从下往上弹出、顶部手柄下拉收起，不再从右侧滑入，点击卡片外关闭。播放列表入口是控制区下方单独一行的列表图标，打开后只有顶部详情区换成队列列表，底部播放控制保持不变；在播客页点单集播放时只把这一集放进队列；需要整张列表时，用行尾的「加入待播列表」逐集添加，或点列表底部的「加入播放列表」批量加入。小屏幕上的二级操作收进单集行尾的「更多」下拉菜单。队列可切换当前单集或清除其余条目，一集播完会自动播放队列中的下一集。队列只保存在内存中，刷新页面后重置；每集的播放进度另行持久化，刷新或稍后再播会从上次位置续上。
+- **转译**：播放器抽屉里的「转译」按钮切换上半部分为文字稿面板。打开面板时先向服务器查找这一集的文字稿（SQLite 共享缓存）：有人转译过就直接显示，**不会下载音频、不会上传、也不会再调转译服务**。只有服务器上没有时才显示「开始转译」（两步确认，避免误触）。浏览器会先把音频流式下载下来（显示百分比）再上传给转译服务，每 1.5–2.5 秒轮询一次进度；任务与 UI 解耦，关掉抽屉或切到队列都不影响。完成的那一刻结果同时写入服务器（下一个访客直接读到）和本机 `localStorage`（只作镜像，带版本号，最多 20 集）。浏览器拿不到音频时（CDN 跨域失败等）会改由服务器自己下载、上传并等待，提示为「服务器转译」；这一路的上游请求不绑定访客的连接，关掉页面服务器也会把任务做完，结果照样进共享缓存。文字稿按说话人分段，不显示时间戳、也没有选中底色：正在播放的一段放大并保持全亮，其余段落缩小一点、蒙上一层灰度（已听过的略深于未播放的），并随播放平滑滚动到中间；手动向上翻看时暂停跟随，底部出现「回到当前」；点任意一段立即跳转到该时间点。服务返回的 `start`/`end` 是**毫秒**（文档写的是秒），前端统一换算为秒。SRT/TXT 优先使用服务的下载接口，接口返回空文件时用本地分段生成同样格式的文件。服务的任务状态在不同阶段写法不一致：提交时是 `queued`，轮询时是 `processing`，完成后却是 `done`（文档写的是 `completed`），前端两种写法都按「已完成」处理。
 - **数据来源**：服务端 `fetch` 小宇宙公开网页，解析 `<script id="__NEXT_DATA__">` 中的 `pageProps`，不依赖需要登录的私有 API。
 - **搜索**：命令面板参考 shadcn/ui 的 Command Dialog（cmdk + Radix Dialog），`⌘K` / `Ctrl K` 全局唤起；查询经 260ms 防抖后调用 Server Function，由服务端请求中文播客榜的 `/api/episodes`，结果按关键词缓存 5 分钟（最多 30 条）。选中结果后跳转首页 `?url=`，复用现有解析流程；接口不返回封面或标题的条目会被丢弃。
 - **简介与评论**：`shownotes` 是 HTML，先经 `src/lib/sanitize.ts` 白名单过滤（只保留排版标签与 http/https/mailto 链接，丢弃脚本、样式、iframe 等）再渲染为富文本；评论取公开页面内的前 20 条，保留主播 / 置顶标记、点赞数与内嵌回复，评论正文始终按纯文本显示。
@@ -308,6 +345,7 @@ TanStack Start Server Function  ──►  https://www.xiaoyuzhoufm.com/episode|
 - iOS Safari 批量下载多个文件时可能逐次询问权限，请选择允许。
 - 小宇宙页面结构调整可能导致解析失败，此时可在服务端日志中查看抓取结果。
 - 热榜依赖第三方公开榜单「中文播客榜」的接口；接口不可用或格式变化时，热榜会自动隐藏，不影响解析与下载。
+- 转译由第三方服务完成，上传前会先确认；文字稿存在服务器上，清除浏览器数据不会丢，服务器数据库被清空后才需要重新转译。服务器端的转录会占用本机带宽与磁盘（`data/` 会随转译集数增长），请留意磁盘空间。服务排队的时长不受本站控制，长时间停留在「排队中」时面板会给出提示。
 - 播放器使用普通进度条：小宇宙公开页面没有逐集波形数据，而长播客在浏览器内完整解码的音频缓冲区过大，因此没有实现真实声纹；拖动进度条时会放大，便于查看当前位置。
 - 下载的文件仅供个人备份；请遵守平台规则与创作者版权，不要二次传播或商用。
 

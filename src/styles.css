@@ -367,6 +367,8 @@
 .player-drawer-popup {
   display: flex;
   flex-direction: column;
+  /* Tall sheets still leave a strip of the page (and the backdrop) visible. */
+  max-height: calc(100dvh - 24px);
   transform: translateY(
     calc(
       var(--drawer-snap-point-offset, 0px) + var(--drawer-swipe-movement-y, 0px)
@@ -391,15 +393,7 @@
   transform: translateY(calc(100% + 2px));
 }
 
-/* On wide screens the sheet is anchored to the bottom-right and slides in
-   from the right edge, so the exit transform travels sideways. */
-@media (min-width: 768px) {
-  .player-drawer-popup[data-starting-style],
-  .player-drawer-popup[data-ending-style] {
-    transform: translateX(calc(100% + 2rem));
-  }
-}
-
+/* Every breakpoint rises from the bottom edge; there is no sideways entry. */
 .player-drawer-popup[data-ending-style] {
   transition-duration: calc(var(--drawer-swipe-strength, 1) * 420ms);
 }
@@ -407,6 +401,53 @@
 @media (prefers-reduced-motion: reduce) {
   .player-drawer-backdrop,
   .player-drawer-popup {
+    transition-duration: 0ms;
+  }
+}
+
+/* ---- Transcript lines ------------------------------------------------------
+
+   No selection box, no timestamps: the line being spoken is the only one at
+   full colour and slightly larger; every other line sits under a grey veil
+   and shrinks a touch. Lines already spoken stay a little clearer than the
+   ones still ahead. */
+
+.transcript-line {
+  transition:
+    opacity 420ms ease,
+    scale 420ms cubic-bezier(0.32, 0.72, 0, 1),
+    color 420ms ease;
+}
+
+.transcript-line.is-idle {
+  opacity: 0.44;
+  font-size: 12.5px;
+  scale: 0.98;
+}
+
+.transcript-line.is-idle.is-upcoming {
+  opacity: 0.3;
+}
+
+.transcript-line:hover {
+  opacity: 0.7;
+}
+
+.transcript-line.is-active {
+  opacity: 1;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.7;
+  scale: 1;
+}
+
+.transcript-speaker {
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .transcript-line {
     transition-duration: 0ms;
   }
 }
@@ -447,4 +488,24 @@
   select {
     font-size: 16px;
   }
+}
+
+/* Transcript: a quiet scrollbar so the text, not the chrome, draws the eye. */
+.transcript-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, currentColor 18%, transparent) transparent;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 14px,
+    #000 calc(100% - 20px),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0,
+    #000 14px,
+    #000 calc(100% - 20px),
+    transparent 100%
+  );
 }

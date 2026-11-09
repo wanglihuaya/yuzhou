@@ -31,6 +31,8 @@ import {
 } from '@/lib/playback-progress'
 import { cn } from '@/lib/utils'
 
+import { TranscriptPanel } from './TranscriptPanel'
+
 export interface PlaybackTrack {
   /** Episode id — the same episode plays or pauses on repeat clicks. */
   id: string
@@ -40,6 +42,8 @@ export interface PlaybackTrack {
   src: string
   /** Duration in seconds from the page data, used before the file loads. */
   duration: number
+  /** File name for downloads and the transcript upload, e.g. `标题 - 播客.ext`. */
+  filename?: string
 }
 
 interface AudioPlayerContextValue {
@@ -944,11 +948,11 @@ function PlayerSheet({
     >
       <Drawer.Portal>
         <Drawer.Backdrop className="player-drawer-backdrop fixed inset-0 z-50 bg-black" />
-        <Drawer.Viewport className="fixed inset-0 z-50 flex items-end justify-center md:justify-end md:pr-6 md:pb-[calc(84px+env(safe-area-inset-bottom)+1rem)]">
-          <Drawer.Popup className="player-drawer-popup h-[60dvh] w-full max-w-[480px] overflow-hidden rounded-t-[16px] border border-b-0 border-border bg-background shadow-[0_-24px_60px_-24px_rgb(0_0_0/0.45)] outline-none sm:mb-4 sm:rounded-[12px] sm:border-b md:mb-0 md:h-[min(460px,55dvh)] md:w-[440px] md:max-w-[calc(100vw-3rem)] md:rounded-[12px] md:border-b md:shadow-[0_24px_64px_-24px_rgb(0_0_0/0.45)]">
+        <Drawer.Viewport className="fixed inset-0 z-50 flex items-end justify-center">
+          <Drawer.Popup className="player-drawer-popup h-[72dvh] w-full max-w-[480px] overflow-hidden rounded-t-[16px] border border-b-0 border-border bg-background shadow-[0_-24px_60px_-24px_rgb(0_0_0/0.45)] outline-none sm:mb-4 sm:rounded-[12px] sm:border-b md:mb-0 md:h-[88dvh] md:max-h-[760px] md:w-[520px] md:max-w-[calc(100vw-2rem)] md:rounded-[12px] md:border-b md:shadow-[0_-24px_60px_-24px_rgb(0_0_0/0.45)]">
             {/* Only the handle starts a swipe; the content below opts out. */}
             <div
-              className="flex h-7 shrink-0 cursor-grab touch-none items-center justify-center select-none active:cursor-grabbing md:hidden"
+              className="flex h-7 shrink-0 cursor-grab touch-none items-center justify-center select-none active:cursor-grabbing"
               aria-hidden="true"
             >
               <span className="h-1 w-10 rounded-full bg-border" />
@@ -956,7 +960,7 @@ function PlayerSheet({
 
             <Drawer.Content
               data-base-ui-swipe-ignore
-              className="flex min-h-0 flex-1 flex-col px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:pt-4"
+              className="flex min-h-0 flex-1 flex-col px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:px-7 md:pt-1"
             >
               <Drawer.Title className="sr-only">
                 正在播放：{track.title}
@@ -1038,31 +1042,13 @@ function PlayerSheet({
                   </div>
                 </div>
               ) : panel === 'transcribe' ? (
-                <div className="flex min-h-0 flex-1 flex-col pt-1">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-heading text-[16px] font-bold tracking-[-0.01em] text-foreground">
-                      转译
-                    </h3>
-                  </div>
-
-                  <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 pb-4 text-center">
-                    <span className="grid size-12 place-items-center rounded-full bg-muted text-muted-foreground">
-                      <Captions
-                        className="size-6"
-                        strokeWidth={1.6}
-                        aria-hidden="true"
-                      />
-                    </span>
-                    <div>
-                      <p className="text-[14px] font-medium text-foreground">
-                        敬请期待
-                      </p>
-                      <p className="mx-auto mt-1 max-w-[240px] text-[12px] leading-5 text-muted-foreground">
-                        声音转文字功能正在开发中，完成后可在这里查看节目文字稿。
-                      </p>
-                    </div>
-                  </div>
-                </div>
+                <TranscriptPanel
+                  key={track.id}
+                  track={track}
+                  currentTime={currentTime}
+                  playing={playing}
+                  onSeek={seek}
+                />
               ) : (
                 <div className="min-h-0 flex-1 overflow-y-auto pt-1">
                   <div className="flex min-h-full flex-col justify-center py-2 md:py-1">

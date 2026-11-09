@@ -12,3 +12,6 @@ __unconfig*
 todos.json
 
 .playwright-mcp
+
+# Server-side SQLite cache (transcripts shared between visitors)
+data/

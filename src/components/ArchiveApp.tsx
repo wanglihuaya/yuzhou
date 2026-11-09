@@ -179,6 +179,7 @@ function playbackTrack(episode: Episode): PlaybackTrack {
     cover: episode.imageUrl,
     src: episode.audioUrl,
     duration: episode.duration,
+    filename: audioFilename(episode),
   }
 }
 

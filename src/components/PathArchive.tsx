@@ -1,11 +1,7 @@
-import { useNavigate } from '@tanstack/react-router'
-
 import { ArchiveApp } from '@/components/ArchiveApp'
 
 /**
- * Renders the archive from a path-style URL (`/episode/<id>`, `/podcast/<id>`).
- * The canonical xiaoyuzhoufm.com URL is what the resolver understands; the
- * address bar keeps the path the user arrived on.
+ * Renders the standalone episode/podcast detail page for `/episode/<id>` and `/podcast/<id>`.
  */
 export function PathArchive({
   kind,
@@ -14,15 +10,7 @@ export function PathArchive({
   kind: 'episode' | 'podcast'
   id: string
 }) {
-  const navigate = useNavigate()
   const canonical = `https://www.xiaoyuzhoufm.com/${kind}/${id}`
 
-  return (
-    <ArchiveApp
-      urlParam={canonical}
-      onUrlChange={(nextUrl) => {
-        void navigate({ to: '/', search: { url: nextUrl } })
-      }}
-    />
-  )
+  return <ArchiveApp mode="detail" detailKind={kind} urlParam={canonical} />
 }

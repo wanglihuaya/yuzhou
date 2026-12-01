@@ -1,5 +1,14 @@
-import { Download, Loader2, RefreshCw, Sparkles } from 'lucide-react'
 import {
+  Copy,
+  Download,
+  Loader2,
+  RefreshCw,
+  Search,
+  Sparkles,
+  X,
+} from 'lucide-react'
+import {
+  memo,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -7,11 +16,14 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { InputGroup } from '@cloudflare/kumo/components/input-group'
 import { toast } from 'sonner'
 
+import { copyText } from '@/lib/browser'
 import {
   clockLabel,
   downloadTranscript,
+  toTxt,
   type TranscriptSegment,
 } from '@/lib/transcript'
 import { cn } from '@/lib/utils'
@@ -35,31 +47,37 @@ interface TranscriptPanelProps {
   onSeek: (seconds: number) => void
 }
 
-/** Highlighted segment for a playhead, or the one it is about to reach. */
+/** Highlighted segment for a playhead via O(log n) binary search. */
 function findActiveIndex(
   segments: TranscriptSegment[],
   time: number,
 ): number {
-  if (segments.length === 0) {
+  const len = segments.length
+  if (len === 0 || segments[0].start > time) {
     return -1
   }
-
-  for (let index = 0; index < segments.length; index += 1) {
-    if (segments[index].start > time) {
-      return index - 1
-    }
-    if (index === segments.length - 1 || segments[index + 1].start > time) {
-      return index
+  let lo = 0
+  let hi = len - 1
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1
+    if (segments[mid].start <= time) {
+      lo = mid
+    } else {
+      hi = mid - 1
     }
   }
-  return -1
+  return lo
 }
 
 function Checking({ text }: { text: string }) {
   return (
     <PanelShell>
       <span className="grid size-12 place-items-center rounded-full bg-muted text-muted-foreground">
-        <Loader2 className="size-5 animate-spin" strokeWidth={1.6} aria-hidden="true" />
+        <Loader2
+          className="size-5 animate-spin"
+          strokeWidth={1.6}
+          aria-hidden="true"
+        />
       </span>
       <p className="text-[13px] text-muted-foreground">{text}</p>
     </PanelShell>
@@ -96,6 +114,9 @@ export function TranscriptPanel({
 
   // Time spent on this episode goes to the service, so confirm before that.
   const [confirming, setConfirming] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
   // A tapped line wins over the playhead until playback moves on.
   const [selected, setSelected] = useState<{ index: number; at: number } | null>(
     null,
@@ -113,13 +134,18 @@ export function TranscriptPanel({
       return
     }
     const tappedStart = segments[selected.index]?.start ?? Infinity
-    // If the playhead was already past the tapped line, `currentTime` will not
-    // change until the next seek or update; clearing here is harmless because
-    // the highlight then falls back to the playhead's own line.
     if (currentTime >= tappedStart) {
       setSelected(null)
     }
   }, [currentTime, selected, segments])
+
+  useEffect(() => {
+    if (searchOpen) {
+      searchInputRef.current?.focus()
+    } else {
+      setSearchQuery('')
+    }
+  }, [searchOpen])
 
   const activeIndex =
     selected &&
@@ -141,7 +167,21 @@ export function TranscriptPanel({
       })
   }
 
+  function handleCopyAll() {
+    if (!record) {
+      return
+    }
+    void copyText(toTxt(record.segments)).then((copied) => {
+      if (copied) {
+        toast.success('已复制文字稿全文')
+      } else {
+        toast.error('复制失败，请稍后重试')
+      }
+    })
+  }
+
   if (segments) {
+    const trimmedSearch = searchQuery.trim()
     return (
       <div className="flex min-h-0 flex-1 flex-col pt-1">
         <div className="flex items-center justify-between gap-2">
@@ -149,16 +189,77 @@ export function TranscriptPanel({
             转译
           </h3>
           <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => setSearchOpen((v) => !v)}
+              aria-label={searchOpen ? '关闭搜索' : '搜索文字稿'}
+              aria-pressed={searchOpen}
+              title={searchOpen ? '关闭搜索' : '搜索文字稿'}
+              className={cn(
+                'inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-[11px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none',
+                searchOpen
+                  ? 'bg-brand-muted text-brand'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+              )}
+            >
+              <Search className="size-3" strokeWidth={2} aria-hidden="true" />
+              搜索
+            </button>
+            <button
+              type="button"
+              onClick={handleCopyAll}
+              aria-label="复制文字稿全文"
+              title="复制文字稿全文"
+              className="inline-flex items-center gap-1 rounded-[3px] px-2 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none"
+            >
+              <Copy className="size-3" strokeWidth={2} aria-hidden="true" />
+              复制
+            </button>
             <DownloadButton label="SRT" onClick={() => handleDownload('srt')} />
             <DownloadButton label="TXT" onClick={() => handleDownload('txt')} />
           </div>
         </div>
+
+        {searchOpen ? (
+          <InputGroup size="sm" className="mt-2">
+            <InputGroup.Addon align="start">
+              <Search className="size-3.5" aria-hidden="true" />
+            </InputGroup.Addon>
+            <InputGroup.Input
+              ref={searchInputRef}
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.stopPropagation()
+                  setSearchOpen(false)
+                }
+              }}
+              placeholder="搜索文字稿内容或说话人…"
+              aria-label="搜索文字稿内容"
+              className="text-[12px]"
+            />
+            {trimmedSearch ? (
+              <InputGroup.Addon align="end">
+                <InputGroup.Button
+                  variant="ghost"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="清空搜索"
+                >
+                  <X className="size-3" />
+                </InputGroup.Button>
+              </InputGroup.Addon>
+            ) : null}
+          </InputGroup>
+        ) : null}
+
         <SegmentList
           key={track.id}
           segments={segments}
           activeIndex={activeIndex}
           anchorStart={activeStart}
           playing={playing}
+          searchQuery={trimmedSearch}
           onSeek={(seconds, index) => {
             setSelected({ index, at: seconds })
             onSeek(seconds)
@@ -200,12 +301,16 @@ export function TranscriptPanel({
     return (
       <PanelShell>
         <span className="grid size-12 place-items-center rounded-full bg-brand-muted text-brand">
-          <Loader2 className="size-6 animate-spin" strokeWidth={1.6} aria-hidden="true" />
+          <Loader2
+            className="size-6 animate-spin"
+            strokeWidth={1.6}
+            aria-hidden="true"
+          />
         </span>
         <p className="text-[14px] font-medium text-foreground">
           {job.stage || '处理中'}
         </p>
-        <p className="mt-1 text-[12px] tabular-nums text-muted-foreground">
+        <p className="mt-1 text-[12px] text-muted-foreground tabular-nums">
           {job.progress === null ? '请稍候' : `${Math.round(job.progress)}%`}
         </p>
         <div
@@ -221,7 +326,9 @@ export function TranscriptPanel({
               'h-full rounded-full bg-brand transition-[width] duration-500',
               job.progress === null && 'w-1/3 animate-pulse',
             )}
-            style={job.progress === null ? undefined : { width: `${job.progress}%` }}
+            style={
+              job.progress === null ? undefined : { width: `${job.progress}%` }
+            }
           />
         </div>
         <p className="mx-auto mt-3 max-w-[260px] text-[11px] leading-5 text-muted-foreground">
@@ -277,6 +384,8 @@ export function TranscriptPanel({
   )
 }
 
+export default TranscriptPanel
+
 function PanelShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col pt-1">
@@ -290,7 +399,13 @@ function PanelShell({ children }: { children: ReactNode }) {
   )
 }
 
-function DownloadButton({ label, onClick }: { label: string; onClick: () => void }) {
+function DownloadButton({
+  label,
+  onClick,
+}: {
+  label: string
+  onClick: () => void
+}) {
   return (
     <button
       type="button"
@@ -305,11 +420,12 @@ function DownloadButton({ label, onClick }: { label: string; onClick: () => void
   )
 }
 
-function SegmentList({
+const SegmentList = memo(function SegmentList({
   segments,
   activeIndex,
   anchorStart,
-  playing,
+  playing: _playing,
+  searchQuery,
   onSeek,
 }: {
   segments: TranscriptSegment[]
@@ -317,6 +433,7 @@ function SegmentList({
   /** Start time of the line to scroll to; changes when the line changes. */
   anchorStart: number | undefined
   playing: boolean
+  searchQuery: string
   onSeek: (seconds: number, index: number) => void
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -332,6 +449,20 @@ function SegmentList({
   // Real input (a wheel turn, a touch, a drag) means the listener is browsing.
   const engagedRef = useRef(false)
 
+  const filtered = useMemo(() => {
+    const q = searchQuery.toLowerCase()
+    if (!q) {
+      return null
+    }
+    return segments
+      .map((segment, index) => ({ segment, index }))
+      .filter(
+        ({ segment }) =>
+          segment.text.toLowerCase().includes(q) ||
+          segment.speaker.toLowerCase().includes(q),
+      )
+  }, [segments, searchQuery])
+
   function scrollTo(behavior: ScrollBehavior) {
     const container = scrollRef.current
     const row = rowRefs.current[activeIndexRef.current]
@@ -340,7 +471,10 @@ function SegmentList({
     }
     // Scroll the container only; offset deltas keep the page from moving.
     const top =
-      row.offsetTop - container.offsetTop - container.clientHeight / 2 + row.offsetHeight / 2
+      row.offsetTop -
+      container.offsetTop -
+      container.clientHeight / 2 +
+      row.offsetHeight / 2
     programmaticScrollRef.current = true
     if (settledRef.current !== null) {
       window.clearTimeout(settledRef.current)
@@ -374,16 +508,19 @@ function SegmentList({
   // Follow the playhead (or the tapped line): one scroll per line change is
   // cheap and smooth.
   useEffect(() => {
-    if (anchorStart === undefined || !following || activeIndex < 0) {
+    if (
+      filtered !== null ||
+      anchorStart === undefined ||
+      !following ||
+      activeIndex < 0
+    ) {
       return
     }
     scrollTo('smooth')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeIndex, anchorStart, following])
+  }, [activeIndex, anchorStart, following, filtered])
 
   function handleScroll() {
-    // Only a scroll after real input can switch following on or off; scrolls
-    // we start ourselves (and the echo of a previous one) are ignored.
     if (!engagedRef.current || programmaticScrollRef.current) {
       return
     }
@@ -404,8 +541,19 @@ function SegmentList({
     }
   }
 
+  const listItems =
+    filtered ?? segments.map((segment, index) => ({ segment, index }))
+
   return (
     <div className="relative mt-1 min-h-0 flex-1">
+      {filtered !== null ? (
+        <p className="pt-1 text-[11px] text-muted-foreground tabular-nums">
+          {filtered.length > 0
+            ? `找到 ${filtered.length} 处匹配`
+            : '没有找到匹配内容'}
+        </p>
+      ) : null}
+
       <div
         ref={scrollRef}
         onScroll={handleScroll}
@@ -418,23 +566,29 @@ function SegmentList({
         onTouchMove={() => {
           engagedRef.current = true
         }}
-        className="transcript-scroll absolute inset-0 overflow-y-auto overscroll-contain pt-6 pb-[40%]"
+        className={cn(
+          'transcript-scroll absolute inset-0 overflow-y-auto overscroll-contain pt-6 pb-[40%]',
+          filtered !== null && 'top-6 pt-2',
+        )}
         role="list"
         aria-label="文字稿"
       >
-        {segments.map((segment, index) => {
+        {listItems.map(({ segment, index }) => {
           const active = index === activeIndex
           const spoken = activeIndex >= 0 && index < activeIndex
           const upcoming = activeIndex >= 0 && index > activeIndex
           const showSpeaker =
             segment.speaker !== '' &&
-            segment.speaker !== (segments[index - 1]?.speaker ?? '')
+            (filtered !== null ||
+              segment.speaker !== (segments[index - 1]?.speaker ?? ''))
 
           return (
             <button
               key={`${segment.start}-${index}`}
               ref={(node) => {
-                rowRefs.current[index] = node
+                if (filtered === null) {
+                  rowRefs.current[index] = node
+                }
               }}
               type="button"
               role="listitem"
@@ -443,15 +597,26 @@ function SegmentList({
               title={`从 ${clockLabel(segment.start)} 开始播放`}
               className={cn(
                 'transcript-line group block w-full origin-left px-1 py-2 text-left focus-visible:outline-none',
-                active ? 'is-active' : 'is-idle',
-                !active && upcoming && 'is-upcoming',
+                filtered !== null
+                  ? 'opacity-90'
+                  : active
+                    ? 'is-active'
+                    : 'is-idle',
+                filtered === null && !active && upcoming && 'is-upcoming',
               )}
             >
-              {segment.speaker && showSpeaker ? (
-                <span className="transcript-speaker mb-0.5 block font-medium text-brand/80">
-                  {segment.speaker}
+              <span className="flex items-baseline justify-between gap-2">
+                {segment.speaker && showSpeaker ? (
+                  <span className="transcript-speaker mb-0.5 block font-medium text-brand/80">
+                    {segment.speaker}
+                  </span>
+                ) : (
+                  <span />
+                )}
+                <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60">
+                  {clockLabel(segment.start)}
                 </span>
-              ) : null}
+              </span>
               <span
                 className={cn(
                   'block leading-[1.8]',
@@ -469,7 +634,7 @@ function SegmentList({
         })}
       </div>
 
-      {!following && playing ? (
+      {!following && activeIndex >= 0 && filtered === null ? (
         <button
           type="button"
           onClick={() => {
@@ -483,12 +648,16 @@ function SegmentList({
       ) : null}
 
       <p className="sr-only">
-        共 {segments.length} 段，播放到 {clockLabel(currentSegmentStart(segments, activeIndex))}
+        共 {segments.length} 段，播放到{' '}
+        {clockLabel(currentSegmentStart(segments, activeIndex))}
       </p>
     </div>
   )
-}
+})
 
-function currentSegmentStart(segments: TranscriptSegment[], index: number): number {
+function currentSegmentStart(
+  segments: TranscriptSegment[],
+  index: number,
+): number {
   return index >= 0 && index < segments.length ? segments[index].start : 0
 }

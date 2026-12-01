@@ -15,6 +15,7 @@ import {
   fetchTranscriptStatus,
   isFinishedStatus,
   loadAllCachedTranscripts,
+  loadCachedTranscript,
   lookupTranscript,
   pushTranscript,
   saveCachedTranscript,
@@ -121,14 +122,13 @@ function jobMeta(track: PlaybackTrack): TranscriptJobMeta {
 }
 
 export function TranscriptProvider({ children }: { children: ReactNode }) {
-  // Seeded from storage during the first render so a cached transcript never
-  // flashes the "start" state before an effect could fill it in.
-  const [records, setRecords] = useState<Record<string, TranscriptRecord>>(
-    loadAllCachedTranscripts,
-  )
+  // Hydrate cached transcripts after mount so SSR and initial hydration stay
+  // identical and never block first paint by parsing large localStorage blobs.
+  const [records, setRecords] = useState<Record<string, TranscriptRecord>>({})
   const [jobs, setJobs] = useState<Record<string, InternalJob>>({})
   const [lookups, setLookups] = useState<Record<string, Lookup>>({})
 
+  const hydratedRef = useRef(false)
   const recordsRef = useRef(records)
   recordsRef.current = records
   const jobsRef = useRef(jobs)
@@ -137,6 +137,18 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
   // Recent completions, kept so the drawer can say "just fetched from the
   // server" rather than pretending the episode was transcribed here.
   const recentRef = useRef<Record<string, 'remote' | 'local'>>({})
+
+  useEffect(() => {
+    const cached = loadAllCachedTranscripts()
+    hydratedRef.current = true
+    if (Object.keys(cached).length > 0) {
+      setRecords((current) => {
+        const merged = { ...cached, ...current }
+        recordsRef.current = merged
+        return merged
+      })
+    }
+  }, [])
 
   // Every state change of a job also refreshes this mirror, so `start` can tell
   // whether an episode is already running without being recreated each tick.
@@ -226,6 +238,14 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
       const episodeId = track.id
       if (recordsRef.current[episodeId]) {
         return
+      }
+      if (!hydratedRef.current) {
+        const local = loadCachedTranscript(episodeId)
+        if (local) {
+          recordsRef.current = { ...recordsRef.current, [episodeId]: local }
+          setRecords((current) => ({ ...current, [episodeId]: local }))
+          return
+        }
       }
       const existing = lookupsRef.current[episodeId]
       if (existing && (existing.phase === 'checking' || existing.phase === 'cached')) {
@@ -377,7 +397,15 @@ export function TranscriptProvider({ children }: { children: ReactNode }) {
   )
 
   const recordFor = useCallback(
-    (episodeId: string): TranscriptRecord | null => records[episodeId] ?? null,
+    (episodeId: string): TranscriptRecord | null => {
+      if (records[episodeId]) {
+        return records[episodeId]
+      }
+      if (!hydratedRef.current) {
+        return loadCachedTranscript(episodeId)
+      }
+      return null
+    },
     [records],
   )
 

@@ -1,41 +1,86 @@
-import * as React from "react"
-import { cn } from "cn"
-import { HoverCard as HoverCardPrimitive } from "radix-ui"
+'use client'
+
+import * as React from 'react'
+import { PreviewCard as KumoPreviewCard } from '@cloudflare/kumo/primitives/preview-card'
+
+import { cn } from '@/lib/utils'
+
+const DelayContext = React.createContext<{
+  openDelay?: number
+  closeDelay?: number
+}>({})
 
 function HoverCard({
+  openDelay = 120,
+  closeDelay = 100,
   ...props
-}: React.ComponentProps<typeof HoverCardPrimitive.Root>) {
-  return <HoverCardPrimitive.Root data-slot="hover-card" {...props} />
+}: React.ComponentProps<typeof KumoPreviewCard.Root> & {
+  openDelay?: number
+  closeDelay?: number
+}) {
+  return (
+    <DelayContext.Provider value={{ openDelay, closeDelay }}>
+      <KumoPreviewCard.Root {...props} />
+    </DelayContext.Provider>
+  )
 }
 
 function HoverCardTrigger({
+  asChild = false,
+  children,
   ...props
-}: React.ComponentProps<typeof HoverCardPrimitive.Trigger>) {
+}: React.ComponentProps<typeof KumoPreviewCard.Trigger> & {
+  asChild?: boolean
+}) {
+  const { openDelay, closeDelay } = React.useContext(DelayContext)
+  if (asChild && React.isValidElement(children)) {
+    return (
+      <KumoPreviewCard.Trigger
+        delay={openDelay}
+        closeDelay={closeDelay}
+        render={children}
+        {...props}
+      />
+    )
+  }
   return (
-    <HoverCardPrimitive.Trigger data-slot="hover-card-trigger" {...props} />
+    <KumoPreviewCard.Trigger
+      delay={openDelay}
+      closeDelay={closeDelay}
+      {...props}
+    >
+      {children}
+    </KumoPreviewCard.Trigger>
   )
 }
 
 function HoverCardContent({
   className,
-  align = "center",
-  sideOffset = 4,
+  align = 'center',
+  sideOffset = 6,
   ...props
-}: React.ComponentProps<typeof HoverCardPrimitive.Content>) {
+}: React.ComponentProps<typeof KumoPreviewCard.Popup> & {
+  align?: 'start' | 'center' | 'end'
+  sideOffset?: number
+}) {
   return (
-    <HoverCardPrimitive.Portal data-slot="hover-card-portal">
-      <HoverCardPrimitive.Content
-        data-slot="hover-card-content"
+    <KumoPreviewCard.Portal>
+      <KumoPreviewCard.Positioner
         align={align}
         sideOffset={sideOffset}
-        className={cn(
-          "z-50 w-64 origin-(--radix-hover-card-content-transform-origin) rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden duration-100 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
-          className
-        )}
-        {...props}
-      />
-    </HoverCardPrimitive.Portal>
+        className="z-[70] outline-none"
+      >
+        <KumoPreviewCard.Popup
+          data-slot="hover-card-content"
+          className={cn(
+            'w-64 rounded-[8px] border border-border bg-popover p-2.5 text-sm text-popover-foreground shadow-[0_10px_30px_-12px_rgb(0_0_0/0.18)] outline-hidden transition-[transform,scale,opacity] duration-150 data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0',
+            className,
+          )}
+          {...props}
+        />
+      </KumoPreviewCard.Positioner>
+    </KumoPreviewCard.Portal>
   )
 }
 
-export { HoverCard, HoverCardTrigger, HoverCardContent }
+export { HoverCard, HoverCardContent, HoverCardTrigger }

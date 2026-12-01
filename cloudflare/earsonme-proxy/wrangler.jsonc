@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "earsonme-proxy",
+  "main": "src/index.js",
+  "compatibility_date": "2026-01-01",
+  "observability": {
+    "enabled": true
+  },
+  // workers.dev is DNS-poisoned from mainland China, so bind a custom domain
+  // on the Cloudflare-hosted zone instead.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "earsonme.xiaoyuzhoufm.dev",
+      "custom_domain": true
+    }
+  ]
+}

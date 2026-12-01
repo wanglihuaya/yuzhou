@@ -10,6 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as CategoriesRouteImport } from './routes/categories'
+import { Route as SubscriptionsRouteImport } from './routes/subscriptions'
 import { Route as ApiDownloadRouteImport } from './routes/api/download'
 import { Route as ApiOgRouteImport } from './routes/api/og'
 import { Route as ApiTranscribeRouteImport } from './routes/api/transcribe'
@@ -20,6 +22,16 @@ import { Route as PodcastPidRouteImport } from './routes/podcast.$pid'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CategoriesRoute = CategoriesRouteImport.update({
+  id: '/categories',
+  path: '/categories',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SubscriptionsRoute = SubscriptionsRouteImport.update({
+  id: '/subscriptions',
+  path: '/subscriptions',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDownloadRoute = ApiDownloadRouteImport.update({
@@ -55,6 +67,8 @@ const PodcastPidRoute = PodcastPidRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/categories': typeof CategoriesRoute
+  '/subscriptions': typeof SubscriptionsRoute
   '/api/download': typeof ApiDownloadRoute
   '/api/og': typeof ApiOgRoute
   '/api/transcribe': typeof ApiTranscribeRoute
@@ -64,6 +78,8 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/categories': typeof CategoriesRoute
+  '/subscriptions': typeof SubscriptionsRoute
   '/api/download': typeof ApiDownloadRoute
   '/api/og': typeof ApiOgRoute
   '/api/transcribe': typeof ApiTranscribeRoute
@@ -74,6 +90,8 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/categories': typeof CategoriesRoute
+  '/subscriptions': typeof SubscriptionsRoute
   '/api/download': typeof ApiDownloadRoute
   '/api/og': typeof ApiOgRoute
   '/api/transcribe': typeof ApiTranscribeRoute
@@ -85,6 +103,8 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/categories'
+    | '/subscriptions'
     | '/api/download'
     | '/api/og'
     | '/api/transcribe'
@@ -94,6 +114,8 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/categories'
+    | '/subscriptions'
     | '/api/download'
     | '/api/og'
     | '/api/transcribe'
@@ -103,6 +125,8 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/categories'
+    | '/subscriptions'
     | '/api/download'
     | '/api/og'
     | '/api/transcribe'
@@ -113,6 +137,8 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  CategoriesRoute: typeof CategoriesRoute
+  SubscriptionsRoute: typeof SubscriptionsRoute
   ApiDownloadRoute: typeof ApiDownloadRoute
   ApiOgRoute: typeof ApiOgRoute
   ApiTranscribeRoute: typeof ApiTranscribeRoute
@@ -128,6 +154,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/categories': {
+      id: '/categories'
+      path: '/categories'
+      fullPath: '/categories'
+      preLoaderRoute: typeof CategoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/subscriptions': {
+      id: '/subscriptions'
+      path: '/subscriptions'
+      fullPath: '/subscriptions'
+      preLoaderRoute: typeof SubscriptionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/download': {
@@ -177,6 +217,8 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  CategoriesRoute: CategoriesRoute,
+  SubscriptionsRoute: SubscriptionsRoute,
   ApiDownloadRoute: ApiDownloadRoute,
   ApiOgRoute: ApiOgRoute,
   ApiTranscribeRoute: ApiTranscribeRoute,

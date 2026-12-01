@@ -7,14 +7,17 @@ export function Cover({
   src,
   alt,
   className,
+  priority = false,
 }: {
   src: string
   alt: string
   className?: string
+  priority?: boolean
 }) {
-  const [failed, setFailed] = useState(false)
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const failed = !src || failedSrc === src
 
-  if (!src || failed) {
+  if (failed) {
     return (
       <div
         className={cn(
@@ -31,9 +34,11 @@ export function Cover({
     <img
       src={src}
       alt={alt}
-      loading="lazy"
+      loading={priority ? 'eager' : 'lazy'}
+      fetchPriority={priority ? 'high' : undefined}
+      decoding="async"
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
       className={cn('object-cover', className)}
     />
   )

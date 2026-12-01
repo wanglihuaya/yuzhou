@@ -1,24 +1,33 @@
-import { useMemo, type ReactNode } from 'react'
-import { Bookmark, ChevronRight, Clock, Heart, X } from 'lucide-react'
-import { useLocation, useNavigate } from '@tanstack/react-router'
-import { Dialog as DialogPrimitive } from 'radix-ui'
+import { Suspense, lazy, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Bookmark, ChevronRight, Clock, Heart, Rss, X } from 'lucide-react'
+import { Link, useLocation, useNavigate } from '@tanstack/react-router'
+import { toast } from 'sonner'
 
 import { Cover } from '@/components/Cover'
 import { useLibrary } from '@/components/LibraryProvider'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { canonicalLibraryUrl, type LibraryItem } from '@/lib/library'
 import { cn } from '@/lib/utils'
+import { prefetchXiaoyuzhou, xiaoyuzhouRouteTarget } from '@/lib/xiaoyuzhou'
+
+const LazyMobileLibrarySheet = lazy(() => import('./MobileLibrarySheet'))
 
 /** Header button: opens the drawer on mobile, toggles the panel on desktop. */
 export function LibraryTrigger() {
   const { setSidebarOpen, desktopPanelOpen, setDesktopPanelOpen } =
     useLibrary()
 
+  const preloadSheet = () => {
+    void import('./MobileLibrarySheet')
+  }
+
   return (
     <>
       <button
         type="button"
         onClick={() => setSidebarOpen(true)}
+        onPointerEnter={preloadSheet}
+        onFocus={preloadSheet}
         title="收藏与历史"
         aria-label="打开收藏与历史"
         className="grid size-9 place-items-center rounded-[4px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none lg:hidden"
@@ -34,7 +43,9 @@ export function LibraryTrigger() {
         aria-expanded={desktopPanelOpen}
         className={cn(
           'hidden size-9 place-items-center rounded-[4px] transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:outline-none lg:grid',
-          desktopPanelOpen ? 'text-brand' : 'text-muted-foreground hover:text-foreground',
+          desktopPanelOpen
+            ? 'text-brand'
+            : 'text-muted-foreground hover:text-foreground',
         )}
       >
         <Bookmark className="size-[18px]" />
@@ -47,13 +58,14 @@ export function LibraryTrigger() {
 export function DesktopLibrarySidebar() {
   const { desktopPanelOpen, setDesktopPanelOpen } = useLibrary()
 
+  if (!desktopPanelOpen) {
+    return null
+  }
+
   return (
     <aside
       aria-label="我的声音"
-      className={cn(
-        'fixed top-[76px] right-2 z-40 hidden w-[220px] max-h-[min(560px,calc(100dvh_-_6.25rem))] min-h-0 flex-col overflow-hidden rounded-[8px] border border-border bg-background shadow-[0_12px_40px_-18px_rgb(0_0_0/0.3)]',
-        desktopPanelOpen && 'lg:flex',
-      )}
+      className="fixed top-[76px] right-2 z-40 hidden max-h-[min(560px,calc(100dvh_-_6.25rem))] min-h-0 w-[220px] flex-col overflow-hidden rounded-[8px] border border-border bg-background shadow-[0_12px_40px_-18px_rgb(0_0_0/0.3)] lg:flex"
     >
       <div className="flex h-9 shrink-0 items-center justify-between gap-2 pr-2 pl-3">
         <p className="font-heading text-[14px] font-bold tracking-[-0.01em] text-foreground">
@@ -78,44 +90,35 @@ export function DesktopLibrarySidebar() {
 
 /** Right-side drawer used below the desktop breakpoint. */
 export function MobileLibrarySheet() {
-  const { sidebarOpen, setSidebarOpen } = useLibrary()
+  const { sidebarOpen } = useLibrary()
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    if (sidebarOpen) {
+      setMounted(true)
+    }
+  }, [sidebarOpen])
+
+  if (!mounted) {
+    return null
+  }
 
   return (
-    <DialogPrimitive.Root open={sidebarOpen} onOpenChange={setSidebarOpen}>
-      <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-black/35 supports-backdrop-filter:backdrop-blur-sm data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
-        <DialogPrimitive.Content className="fixed inset-y-0 right-0 z-[60] flex h-dvh w-[86vw] max-w-[340px] flex-col border-l border-border bg-background px-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[-16px_0_48px_-24px_rgb(0_0_0/0.35)] outline-none data-open:animate-in data-open:slide-in-from-right data-open:duration-200 data-closed:animate-out data-closed:slide-out-to-right data-closed:duration-150">
-          <DialogPrimitive.Title className="sr-only">
-            收藏与历史
-          </DialogPrimitive.Title>
-          <DialogPrimitive.Description className="sr-only">
-            本地保存的收藏播客与打开过的单集和播客
-          </DialogPrimitive.Description>
-
-          <div className="mb-3 flex h-8 shrink-0 items-center justify-between gap-3">
-            <p className="font-heading text-[16px] font-bold tracking-[-0.01em] text-foreground">
-              我的声音
-            </p>
-            <DialogPrimitive.Close asChild>
-              <button
-                type="button"
-                aria-label="关闭"
-                className="grid size-8 place-items-center rounded-[4px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              >
-                <X className="size-4" />
-              </button>
-            </DialogPrimitive.Close>
-          </div>
-
-          <LibraryPanel onNavigate={() => setSidebarOpen(false)} />
-        </DialogPrimitive.Content>
-      </DialogPrimitive.Portal>
-    </DialogPrimitive.Root>
+    <Suspense fallback={null}>
+      <LazyMobileLibrarySheet />
+    </Suspense>
   )
 }
 
-function LibraryPanel({ onNavigate }: { onNavigate?: () => void }) {
-  const { history, favorites, removeFavorite, clearHistory } = useLibrary()
+export function LibraryPanel({ onNavigate }: { onNavigate?: () => void }) {
+  const {
+    history,
+    favorites,
+    removeFavorite,
+    removeHistory,
+    clearHistory,
+    restoreHistory,
+  } = useLibrary()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -128,7 +131,23 @@ function LibraryPanel({ onNavigate }: { onNavigate?: () => void }) {
 
   function openItem(item: LibraryItem) {
     onNavigate?.()
+    const target = xiaoyuzhouRouteTarget(item.url)
+    if (target) {
+      void navigate(target)
+      return
+    }
     void navigate({ to: '/', search: { url: item.url } })
+  }
+
+  function handleClearHistory() {
+    const snapshot = history
+    clearHistory()
+    toast('已清空历史记录', {
+      action: {
+        label: '撤销',
+        onClick: () => restoreHistory(snapshot),
+      },
+    })
   }
 
   return (
@@ -140,7 +159,7 @@ function LibraryPanel({ onNavigate }: { onNavigate?: () => void }) {
         <TabsTrigger value="favorites" className="h-full text-[12px]">
           收藏
           {favorites.length > 0 ? (
-            <span className="text-[10px] tabular-nums text-muted-foreground">
+            <span className="text-[10px] text-muted-foreground tabular-nums">
               {favorites.length}
             </span>
           ) : null}
@@ -148,7 +167,7 @@ function LibraryPanel({ onNavigate }: { onNavigate?: () => void }) {
         <TabsTrigger value="history" className="h-full text-[12px]">
           历史
           {history.length > 0 ? (
-            <span className="text-[10px] tabular-nums text-muted-foreground">
+            <span className="text-[10px] text-muted-foreground tabular-nums">
               {history.length}
             </span>
           ) : null}
@@ -168,6 +187,8 @@ function LibraryPanel({ onNavigate }: { onNavigate?: () => void }) {
                 active={item.url === activeUrl}
                 onOpen={() => openItem(item)}
                 onRemove={() => removeFavorite(item.url)}
+                removeLabel={`取消收藏 ${item.title}`}
+                removeTitle="取消收藏"
               />
             ))}
           </div>
@@ -191,7 +212,7 @@ function LibraryPanel({ onNavigate }: { onNavigate?: () => void }) {
               </span>
               <button
                 type="button"
-                onClick={clearHistory}
+                onClick={handleClearHistory}
                 className="rounded-[3px] px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 清空
@@ -204,6 +225,9 @@ function LibraryPanel({ onNavigate }: { onNavigate?: () => void }) {
                   item={item}
                   active={item.url === activeUrl}
                   onOpen={() => openItem(item)}
+                  onRemove={() => removeHistory(item.url)}
+                  removeLabel={`删除历史 ${item.title}`}
+                  removeTitle="删除此条"
                 />
               ))}
             </div>
@@ -215,6 +239,20 @@ function LibraryPanel({ onNavigate }: { onNavigate?: () => void }) {
           />
         )}
       </TabsContent>
+
+      <div className="shrink-0 border-t border-border pt-2">
+        <Link
+          to="/subscriptions"
+          onClick={() => onNavigate?.()}
+          className="flex w-full items-center justify-between rounded-[4px] px-2 py-1.5 text-[12px] font-medium text-muted-foreground no-underline transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <Rss className="size-3.5 text-brand" aria-hidden="true" />
+            订阅列表 / 导入 OPML
+          </span>
+          <ChevronRight className="size-3.5 opacity-60" aria-hidden="true" />
+        </Link>
+      </div>
     </Tabs>
   )
 }
@@ -224,16 +262,21 @@ function LibraryRow({
   active,
   onOpen,
   onRemove,
+  removeLabel,
+  removeTitle,
 }: {
   item: LibraryItem
   active: boolean
   onOpen: () => void
   onRemove?: () => void
+  removeLabel?: string
+  removeTitle?: string
 }) {
   return (
     <div className="group relative">
       <button
         type="button"
+        onPointerDown={() => prefetchXiaoyuzhou(item.url)}
         onClick={onOpen}
         className={cn(
           'flex w-full items-center gap-2.5 rounded-[4px] py-1.5 pr-2 pl-1.5 text-left transition-colors hover:bg-muted',
@@ -259,9 +302,9 @@ function LibraryRow({
         <button
           type="button"
           onClick={onRemove}
-          aria-label={`取消收藏 ${item.title}`}
-          title="取消收藏"
-          className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-[3px] text-muted-foreground/60 transition-colors hover:bg-background hover:text-destructive"
+          aria-label={removeLabel ?? `移除 ${item.title}`}
+          title={removeTitle ?? '移除'}
+          className="absolute top-1/2 right-1 grid size-7 -translate-y-1/2 place-items-center rounded-[3px] text-muted-foreground/60 opacity-100 transition-colors hover:bg-background hover:text-destructive sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
         >
           <X className="size-3.5" />
         </button>

@@ -24,6 +24,7 @@ function applyThemeMode(mode: ThemeMode) {
 
   document.documentElement.classList.remove('light', 'dark')
   document.documentElement.classList.add(resolved)
+  document.documentElement.setAttribute('data-mode', resolved)
 
   if (mode === 'auto') {
     document.documentElement.removeAttribute('data-theme')

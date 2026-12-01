@@ -135,11 +135,43 @@
   --sidebar-accent-foreground: #161517;
   --sidebar-border: #e6ebed;
   --sidebar-ring: #0a7ca0;
+
+  /* Kumo semantic token mapping — keep Cosmos paper daylight palette */
+  --color-kumo-canvas: #ffffff;
+  --color-kumo-elevated: #fafcfc;
+  --color-kumo-recessed: #f4f6f7;
+  --color-kumo-base: #ffffff;
+  --color-kumo-tint: #f4f6f7;
+  --color-kumo-overlay: #ffffff;
+  --color-kumo-control: #ffffff;
+  --color-kumo-interact: #cfd7da;
+  --color-kumo-fill: #e6ebed;
+  --color-kumo-fill-hover: #f4f6f7;
+  --color-kumo-brand: #0a7ca0;
+  --color-kumo-brand-hover: #086785;
+  --color-kumo-line: #d9e0e3;
+  --color-kumo-hairline: #e6ebed;
+  --color-kumo-focus: #0a7ca0;
+  --color-kumo-info: #0a7ca0;
+  --color-kumo-info-tint: #e8f4f9;
+  --color-kumo-danger: #c43b2d;
+  --color-kumo-danger-tint: color-mix(in oklab, #c43b2d 10%, transparent);
+  --color-kumo-success: #3f8a5b;
+  --text-color-kumo-default: #161517;
+  --text-color-kumo-strong: #161517;
+  --text-color-kumo-inverse: #ffffff;
+  --text-color-kumo-subtle: #737d83;
+  --text-color-kumo-inactive: #9aa4a9;
+  --text-color-kumo-placeholder: #737d83;
+  --text-color-kumo-brand: #0a7ca0;
+  --text-color-kumo-link: #0a7ca0;
+  --text-color-kumo-danger: #c43b2d;
 }
 
 /* ---- After dusk ----------------------------------------------------------- */
 
-.dark {
+.dark,
+[data-mode="dark"] {
   color-scheme: dark;
 
   --background: #131719;
@@ -188,6 +220,37 @@
   --sidebar-accent-foreground: #f0f3f4;
   --sidebar-border: #2b3236;
   --sidebar-ring: #5ac8e8;
+
+  /* Kumo semantic token mapping — keep Cosmos charcoal paper palette */
+  --color-kumo-canvas: #131719;
+  --color-kumo-elevated: #1e2327;
+  --color-kumo-recessed: #161a1c;
+  --color-kumo-base: #1a1e21;
+  --color-kumo-tint: #212729;
+  --color-kumo-overlay: #1e2327;
+  --color-kumo-control: #1a1e21;
+  --color-kumo-interact: #3f494f;
+  --color-kumo-fill: #2b3236;
+  --color-kumo-fill-hover: #212729;
+  --color-kumo-brand: #0e8eb5;
+  --color-kumo-brand-hover: #139ec9;
+  --color-kumo-line: #384146;
+  --color-kumo-hairline: #2b3236;
+  --color-kumo-focus: #5ac8e8;
+  --color-kumo-info: #5ac8e8;
+  --color-kumo-info-tint: #102f39;
+  --color-kumo-danger: #ef7263;
+  --color-kumo-danger-tint: color-mix(in oklab, #ef7263 14%, transparent);
+  --color-kumo-success: #74b88b;
+  --text-color-kumo-default: #f0f3f4;
+  --text-color-kumo-strong: #f0f3f4;
+  --text-color-kumo-inverse: #062028;
+  --text-color-kumo-subtle: #9aa4a9;
+  --text-color-kumo-inactive: #5a6368;
+  --text-color-kumo-placeholder: #7a8489;
+  --text-color-kumo-brand: #5ac8e8;
+  --text-color-kumo-link: #79d5ef;
+  --text-color-kumo-danger: #ef7263;
 }
 
 @layer base {
@@ -224,79 +287,13 @@
   }
 }
 
-/* ---- shadcn/ui, re-cut for paper ----------------------------------------- */
-
-/* Controls are square-ish here, the way the reference page's own buttons are.
-   The theme's radius only sets panes; a control's radius comes from this. */
-:is(
-  [data-slot="button"],
-  .group\/button,
-  [data-slot="input"],
-  [data-slot="textarea"],
-  [data-slot="select-trigger"]
-).rounded-lg {
-  --radius: var(--radius-control);
-}
-
-/* The primary button: flat cyan, white ink, no bevel. It darkens under the
-   pointer rather than turning translucent. */
-[data-slot="button"][data-variant="default"] {
-  background-color: var(--primary);
-  color: var(--primary-foreground);
-  box-shadow: 0 1px 2px color-mix(in oklab, var(--primary) 18%, transparent);
-}
-[data-slot="button"][data-variant="default"]:hover {
-  background-color: color-mix(in oklab, var(--primary) 88%, #000);
-}
-.dark [data-slot="button"][data-variant="default"]:hover {
-  background-color: color-mix(in oklab, var(--primary) 92%, #fff);
-}
-
-/* Outline: a hairline box on paper. */
-[data-slot="button"][data-variant="outline"] {
-  border-color: var(--input);
-  background-color: var(--card);
-  color: var(--foreground);
-}
-[data-slot="button"][data-variant="outline"]:hover,
-[data-slot="button"][data-variant="outline"][aria-expanded="true"] {
-  background-color: var(--muted);
-  color: var(--foreground);
-}
-
-/* Ghost: only a quiet fill. */
-[data-slot="button"][data-variant="ghost"]:hover,
-[data-slot="button"][data-variant="ghost"][aria-expanded="true"] {
-  background-color: var(--muted);
-}
-
-[data-slot="button"][data-variant="secondary"] {
-  background-color: var(--secondary);
-  color: var(--secondary-foreground);
-}
-[data-slot="button"][data-variant="secondary"]:hover {
-  background-color: color-mix(in oklab, var(--secondary) 86%, var(--foreground));
-}
-
-/* Fields: white with a hairline; the line shifts to the accent on focus. */
-[data-slot="input"],
-[data-slot="textarea"],
-[data-slot="select-trigger"] {
-  background-color: var(--card);
-  border-color: var(--input);
-}
-[data-slot="input"]:not([aria-invalid="true"]):focus-visible,
-[data-slot="textarea"]:not([aria-invalid="true"]):focus-visible,
-[data-slot="select-trigger"]:not([aria-invalid="true"]):focus-visible {
-  border-color: var(--brand);
-  --tw-ring-color: color-mix(in oklab, var(--brand) 18%, transparent);
-}
+/* ---- Kumo UI, re-cut for paper ------------------------------------------- */
 
 /* Menus float on a quiet shadow, with the hairline doing the outlining. */
 [data-slot="dropdown-menu-content"],
 [data-slot="dropdown-menu-sub-content"],
 [data-slot="dialog-content"],
-[data-slot="tooltip-content"] {
+[data-slot="hover-card-content"] {
   background-color: var(--popover);
   color: var(--popover-foreground);
   border: 1px solid var(--border);
@@ -307,7 +304,7 @@
 .dark [data-slot="dropdown-menu-content"],
 .dark [data-slot="dropdown-menu-sub-content"],
 .dark [data-slot="dialog-content"],
-.dark [data-slot="tooltip-content"] {
+.dark [data-slot="hover-card-content"] {
   box-shadow:
     0 10px 30px -12px rgb(0 0 0 / 60%),
     0 2px 6px -2px rgb(0 0 0 / 40%);
@@ -316,35 +313,18 @@
   border-radius: var(--radius);
   padding: 0.25rem;
 }
-[data-slot="dropdown-menu-item"],
-[data-slot="dropdown-menu-checkbox-item"],
-[data-slot="dropdown-menu-radio-item"],
-[data-slot="dropdown-menu-sub-trigger"] {
+[data-slot="dropdown-menu-item"] {
   border-radius: var(--radius-control);
   padding-block: 0.4rem;
-}
-[data-slot="dropdown-menu-item"]:focus,
-[data-slot="dropdown-menu-checkbox-item"]:focus,
-[data-slot="dropdown-menu-radio-item"]:focus,
-[data-slot="dropdown-menu-sub-trigger"]:focus,
-[data-slot="dropdown-menu-sub-trigger"][data-open] {
-  background-color: var(--muted);
-  color: var(--foreground);
-}
-[data-slot="dropdown-menu-item"][data-variant="destructive"] {
-  color: var(--destructive);
 }
 
 [data-slot="dialog-content"] {
   border-radius: calc(var(--radius) + 2px);
   padding: 1.25rem;
 }
-[data-slot="dialog-overlay"] {
-  background-color: rgb(14 20 24 / 32%);
-  backdrop-filter: blur(2px);
-}
 
 /* Badges are small square tags, not pills. */
+[data-kumo-component="Badge"],
 [data-slot="badge"] {
   border-radius: 3px;
   letter-spacing: 0.01em;
@@ -360,29 +340,6 @@
 [data-slot="badge"][data-variant="destructive"] {
   background-color: color-mix(in oklab, var(--destructive) 10%, transparent);
   color: var(--destructive);
-}
-
-/* A groove with the accent in it. */
-[data-slot="progress"] {
-  background-color: var(--muted);
-}
-[data-slot="progress-indicator"] {
-  background-color: var(--brand);
-}
-
-[data-slot="skeleton"] {
-  background-color: var(--muted);
-}
-
-/* The keyboard's line is the accent, two pixels wide, standing off the edge.
-   The doubled attribute selector outranks the primary button's own shadow so a
-   focused primary button keeps a visible ring. */
-[data-slot="button"][data-variant]:focus-visible,
-:is([data-slot="dropdown-menu-trigger"], [data-slot="dialog-close"]):focus-visible {
-  outline: none;
-  box-shadow:
-    0 0 0 2px var(--background),
-    0 0 0 4px color-mix(in oklab, var(--brand) 45%, transparent);
 }
 
 /* The reference page draws its section rules as one-pixel hairlines. */

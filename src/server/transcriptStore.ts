@@ -49,7 +49,19 @@ export interface TranscriptMetaInput {
   duration: number
 }
 
+type StatementSync = ReturnType<DatabaseSync['prepare']>
+
+interface PreparedStatements {
+  getByEid: StatementSync
+  saveTranscript: StatementSync
+  saveMeta: StatementSync
+  listPending: StatementSync
+  setResolvedAudioUrl: StatementSync
+  countTranscripts: StatementSync
+}
+
 let database: DatabaseSync | null = null
+let statements: PreparedStatements | null = null
 
 function databasePath(): string {
   const configured = process.env.TRANSCRIPT_DB?.trim()
@@ -60,9 +72,9 @@ function databasePath(): string {
   return resolve(process.cwd(), 'data', 'transcripts.db')
 }
 
-function open(): DatabaseSync | null {
-  if (database) {
-    return database
+function open(): { db: DatabaseSync; stmts: PreparedStatements } | null {
+  if (database && statements) {
+    return { db: database, stmts: statements }
   }
 
   try {
@@ -90,8 +102,55 @@ function open(): DatabaseSync | null {
         updated_at INTEGER NOT NULL
       );
     `)
+    statements = {
+      getByEid: db.prepare('SELECT * FROM transcripts WHERE eid = ?'),
+      saveTranscript: db.prepare(
+        `INSERT INTO transcripts (
+           eid, task_id, segments, duration_sec, title, podcast, cover, src,
+           duration, audio_url, resolved_audio_url, created_at, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(eid) DO UPDATE SET
+           task_id = excluded.task_id,
+           segments = excluded.segments,
+           duration_sec = excluded.duration_sec,
+           title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE transcripts.title END,
+           podcast = CASE WHEN excluded.podcast <> '' THEN excluded.podcast ELSE transcripts.podcast END,
+           cover = CASE WHEN excluded.cover <> '' THEN excluded.cover ELSE transcripts.cover END,
+           src = CASE WHEN excluded.src <> '' THEN excluded.src ELSE transcripts.src END,
+           duration = CASE WHEN excluded.duration > 0 THEN excluded.duration ELSE transcripts.duration END,
+           audio_url = excluded.audio_url,
+           resolved_audio_url = COALESCE(transcripts.resolved_audio_url, excluded.resolved_audio_url),
+           updated_at = excluded.updated_at
+         WHERE json_array_length(transcripts.segments) = 0`,
+      ),
+      saveMeta: db.prepare(
+        `INSERT INTO transcripts (
+           eid, task_id, segments, duration_sec, title, podcast, cover, src,
+           duration, audio_url, resolved_audio_url, created_at, updated_at
+         ) VALUES (?, '', '[]', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(eid) DO UPDATE SET
+           title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE transcripts.title END,
+           podcast = CASE WHEN excluded.podcast <> '' THEN excluded.podcast ELSE transcripts.podcast END,
+           cover = CASE WHEN excluded.cover <> '' THEN excluded.cover ELSE transcripts.cover END,
+           src = CASE WHEN excluded.src <> '' THEN excluded.src ELSE transcripts.src END,
+           duration = CASE WHEN excluded.duration > 0 THEN excluded.duration ELSE transcripts.duration END,
+           audio_url = CASE WHEN excluded.audio_url <> '' THEN excluded.audio_url ELSE transcripts.audio_url END`,
+      ),
+      listPending: db.prepare(
+        `SELECT * FROM transcripts
+          WHERE json_array_length(segments) = 0
+          ORDER BY created_at ASC
+          LIMIT ?`,
+      ),
+      setResolvedAudioUrl: db.prepare(
+        'UPDATE transcripts SET resolved_audio_url = ? WHERE eid = ?',
+      ),
+      countTranscripts: db.prepare(
+        'SELECT COUNT(*) AS n FROM transcripts WHERE json_array_length(segments) > 0',
+      ),
+    }
     database = db
-    return db
+    return { db, stmts: statements }
   } catch (error) {
     // A read-only filesystem or a missing sqlite build must not take the site
     // down; the transcription flow simply falls back to per-browser caching.
@@ -226,12 +285,12 @@ export function readTranscript(body: unknown): ParsedTranscript | null {
 }
 
 export function getTranscript(eid: string): StoredTranscript | null {
-  const db = open()
-  if (!db) {
+  const conn = open()
+  if (!conn) {
     return null
   }
   try {
-    const row = db.prepare('SELECT * FROM transcripts WHERE eid = ?').get(eid)
+    const row = conn.stmts.getByEid.get(eid)
     return row ? toRecord(row as Record<string, unknown>) : null
   } catch (error) {
     console.warn('[transcripts] 读取失败：', error)
@@ -248,31 +307,13 @@ export function saveTranscript(
   transcript: ParsedTranscript,
   meta: TranscriptMetaInput | null,
 ): boolean {
-  const db = open()
-  if (!db) {
+  const conn = open()
+  if (!conn) {
     return false
   }
   try {
     const now = Date.now()
-    db.prepare(
-      `INSERT INTO transcripts (
-         eid, task_id, segments, duration_sec, title, podcast, cover, src,
-         duration, audio_url, resolved_audio_url, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(eid) DO UPDATE SET
-         task_id = excluded.task_id,
-         segments = excluded.segments,
-         duration_sec = excluded.duration_sec,
-         title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE transcripts.title END,
-         podcast = CASE WHEN excluded.podcast <> '' THEN excluded.podcast ELSE transcripts.podcast END,
-         cover = CASE WHEN excluded.cover <> '' THEN excluded.cover ELSE transcripts.cover END,
-         src = CASE WHEN excluded.src <> '' THEN excluded.src ELSE transcripts.src END,
-         duration = CASE WHEN excluded.duration > 0 THEN excluded.duration ELSE transcripts.duration END,
-         audio_url = excluded.audio_url,
-         resolved_audio_url = COALESCE(transcripts.resolved_audio_url, excluded.resolved_audio_url),
-         updated_at = excluded.updated_at
-       WHERE json_array_length(transcripts.segments) = 0`,
-    ).run(
+    conn.stmts.saveTranscript.run(
       eid,
       transcript.taskId,
       JSON.stringify(transcript.segments),
@@ -299,25 +340,13 @@ export function saveTranscript(
  * record without segments exists precisely so the worker can retry it.
  */
 export function saveMeta(eid: string, meta: TranscriptMetaInput): boolean {
-  const db = open()
-  if (!db) {
+  const conn = open()
+  if (!conn) {
     return false
   }
   try {
     const now = Date.now()
-    db.prepare(
-      `INSERT INTO transcripts (
-         eid, task_id, segments, duration_sec, title, podcast, cover, src,
-         duration, audio_url, resolved_audio_url, created_at, updated_at
-       ) VALUES (?, '', '[]', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(eid) DO UPDATE SET
-         title = CASE WHEN excluded.title <> '' THEN excluded.title ELSE transcripts.title END,
-         podcast = CASE WHEN excluded.podcast <> '' THEN excluded.podcast ELSE transcripts.podcast END,
-         cover = CASE WHEN excluded.cover <> '' THEN excluded.cover ELSE transcripts.cover END,
-         src = CASE WHEN excluded.src <> '' THEN excluded.src ELSE transcripts.src END,
-         duration = CASE WHEN excluded.duration > 0 THEN excluded.duration ELSE transcripts.duration END,
-         audio_url = CASE WHEN excluded.audio_url <> '' THEN excluded.audio_url ELSE transcripts.audio_url END`,
-    ).run(
+    conn.stmts.saveMeta.run(
       eid,
       meta.title,
       meta.podcast,
@@ -338,19 +367,12 @@ export function saveMeta(eid: string, meta: TranscriptMetaInput): boolean {
 
 /** Episodes that were seen but never finished, oldest first. */
 export function listPending(limit: number): StoredTranscript[] {
-  const db = open()
-  if (!db) {
+  const conn = open()
+  if (!conn) {
     return []
   }
   try {
-    const rows = db
-      .prepare(
-        `SELECT * FROM transcripts
-          WHERE json_array_length(segments) = 0
-          ORDER BY created_at ASC
-          LIMIT ?`,
-      )
-      .all(Math.max(1, Math.floor(limit)))
+    const rows = conn.stmts.listPending.all(Math.max(1, Math.floor(limit)))
     return rows.map((row) => toRecord(row as Record<string, unknown>))
   } catch (error) {
     console.warn('[transcripts] 查询待转译列表失败：', error)
@@ -360,29 +382,24 @@ export function listPending(limit: number): StoredTranscript[] {
 
 /** Remembers the audio URL the worker resolved from the episode page. */
 export function setResolvedAudioUrl(eid: string, url: string): void {
-  const db = open()
-  if (!db) {
+  const conn = open()
+  if (!conn) {
     return
   }
   try {
-    db.prepare('UPDATE transcripts SET resolved_audio_url = ? WHERE eid = ?').run(
-      url,
-      eid,
-    )
+    conn.stmts.setResolvedAudioUrl.run(url, eid)
   } catch {
     // A failed hint only means the next attempt resolves the page again.
   }
 }
 
 export function countTranscripts(): number {
-  const db = open()
-  if (!db) {
+  const conn = open()
+  if (!conn) {
     return 0
   }
   try {
-    const row = db
-      .prepare('SELECT COUNT(*) AS n FROM transcripts WHERE json_array_length(segments) > 0')
-      .get() as { n?: number } | undefined
+    const row = conn.stmts.countTranscripts.get() as { n?: number } | undefined
     return Number(row?.n ?? 0)
   } catch {
     return 0

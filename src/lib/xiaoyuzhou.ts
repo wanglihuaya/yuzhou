@@ -55,6 +55,7 @@ const MIME_TO_AUDIO_EXT: Record<string, string> = {
 
 export interface ImageAsset {
   url: string
+  thumbnailUrl: string
   ext: string
 }
 
@@ -75,6 +76,7 @@ export interface Episode {
   audioSize: number
   audioMime: string
   imageUrl: string
+  thumbnailUrl: string
   imageExt: string
   payType: string
   isPrivate: boolean
@@ -83,6 +85,7 @@ export interface Episode {
     title: string
     author: string
     imageUrl: string
+    thumbnailUrl: string
     imageExt: string
   }
 }
@@ -128,6 +131,7 @@ export interface Podcast {
   episodeCount: number
   latestEpisodePubDate: string
   imageUrl: string
+  thumbnailUrl: string
   imageExt: string
   podcasters: Podcaster[]
 }
@@ -151,6 +155,7 @@ const pageCache = new Map<
   string,
   { at: number; value: { status: number; pageProps: Raw | null; error?: string } }
 >()
+const inFlightPages = new Map<string, Promise<PageLoadResult>>()
 
 function asRecord(value: unknown): Raw | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -202,10 +207,13 @@ function imageAsset(value: unknown): ImageAsset | null {
   }
 
   const url = stripImageSuffix(rawUrl)
+  const thumbnailUrl =
+    str(image.smallPicUrl) || str(image.middlePicUrl) || url
   const format = str(image.format).toLowerCase()
 
   return {
     url,
+    thumbnailUrl,
     ext: IMAGE_FORMAT_TO_EXT[format] ?? imageExtFromUrl(url),
   }
 }
@@ -261,6 +269,7 @@ function normalizePodcast(raw: Raw): Podcast {
     episodeCount: num(raw.episodeCount),
     latestEpisodePubDate: str(raw.latestEpisodePubDate),
     imageUrl: image?.url ?? '',
+    thumbnailUrl: image?.thumbnailUrl ?? '',
     imageExt: image?.ext ?? 'jpg',
     podcasters,
   }
@@ -293,6 +302,7 @@ function normalizeEpisode(raw: Raw, fallbackPodcast?: Podcast): Episode {
     audioSize: num(media?.size),
     audioMime,
     imageUrl: image?.url ?? podcast.imageUrl,
+    thumbnailUrl: image?.thumbnailUrl ?? podcast.thumbnailUrl,
     imageExt: image?.ext ?? podcast.imageExt,
     payType: str(raw.payType) || 'FREE',
     isPrivate: bool(raw.isPrivateMedia),
@@ -301,6 +311,7 @@ function normalizeEpisode(raw: Raw, fallbackPodcast?: Podcast): Episode {
       title: podcast.title,
       author: podcast.author,
       imageUrl: podcast.imageUrl,
+      thumbnailUrl: podcast.thumbnailUrl,
       imageExt: podcast.imageExt,
     },
   }
@@ -312,7 +323,7 @@ function normalizeCommentAuthor(value: unknown): CommentAuthor {
 
   return {
     nickname: str(author.nickname),
-    avatar: avatar?.url ?? '',
+    avatar: avatar?.thumbnailUrl ?? avatar?.url ?? '',
     ipLoc: str(author.ipLoc),
   }
 }
@@ -384,13 +395,24 @@ interface PageLoadResult {
   error?: string
 }
 
-async function loadPage(kind: PageKind, id: string): Promise<PageLoadResult> {
+function getCachedPage(kind: PageKind, id: string): PageLoadResult | null {
   const cacheKey = `${kind}:${id}`
   const cached = pageCache.get(cacheKey)
-  if (cached && Date.now() - cached.at < CACHE_TTL) {
-    return cached.value
+  if (!cached) {
+    return null
   }
+  if (Date.now() - cached.at >= CACHE_TTL) {
+    pageCache.delete(cacheKey)
+    return null
+  }
+  // Refresh LRU order.
+  pageCache.delete(cacheKey)
+  pageCache.set(cacheKey, cached)
+  return cached.value
+}
 
+async function fetchPage(kind: PageKind, id: string): Promise<PageLoadResult> {
+  const cacheKey = `${kind}:${id}`
   let response: Response
   try {
     response = await fetch(`${PAGE_ORIGIN}/${kind}/${id}`, {
@@ -440,6 +462,25 @@ async function loadPage(kind: PageKind, id: string): Promise<PageLoadResult> {
   pageCache.set(cacheKey, { at: Date.now(), value: result })
 
   return result
+}
+
+async function loadPage(kind: PageKind, id: string): Promise<PageLoadResult> {
+  const cached = getCachedPage(kind, id)
+  if (cached) {
+    return cached
+  }
+
+  const cacheKey = `${kind}:${id}`
+  const existing = inFlightPages.get(cacheKey)
+  if (existing) {
+    return existing
+  }
+
+  const promise = fetchPage(kind, id).finally(() => {
+    inFlightPages.delete(cacheKey)
+  })
+  inFlightPages.set(cacheKey, promise)
+  return promise
 }
 
 function toEpisodeResult(pageProps: Raw): ResolveResult {
@@ -535,6 +576,34 @@ export function parseXiaoyuzhouInput(raw: string): ParsedInput | null {
   return { kind: match[1] as PageKind, id: match[2] }
 }
 
+export type XiaoyuzhouRouteTarget =
+  | { to: '/episode/$eid'; params: { eid: string } }
+  | { to: '/podcast/$pid'; params: { pid: string } }
+
+export function xiaoyuzhouRouteTarget(
+  raw: string,
+): XiaoyuzhouRouteTarget | null {
+  const parsed = parseXiaoyuzhouInput(raw)
+  if (!parsed) {
+    return null
+  }
+  if (parsed.kind === 'episode') {
+    return { to: '/episode/$eid', params: { eid: parsed.id } }
+  }
+  if (parsed.kind === 'podcast') {
+    return { to: '/podcast/$pid', params: { pid: parsed.id } }
+  }
+  return null
+}
+
+export function resolvedDataRouteTarget(
+  data: ResolvedData,
+): XiaoyuzhouRouteTarget {
+  return data.kind === 'episode'
+    ? { to: '/episode/$eid', params: { eid: data.episode.eid } }
+    : { to: '/podcast/$pid', params: { pid: data.podcast.pid } }
+}
+
 async function resolveInput(raw: string): Promise<ResolveResult> {
   const parsed = parseXiaoyuzhouInput(raw)
   if (!parsed) {
@@ -566,12 +635,25 @@ async function resolveInput(raw: string): Promise<ResolveResult> {
     return toPodcastResult(page.pageProps ?? {})
   }
 
-  const episodePage = await loadPage('episode', parsed.id)
+  const cachedEpisode = getCachedPage('episode', parsed.id)
+  if (cachedEpisode?.pageProps && cachedEpisode.status !== 404) {
+    return toEpisodeResult(cachedEpisode.pageProps)
+  }
+
+  const cachedPodcast = getCachedPage('podcast', parsed.id)
+  if (cachedPodcast?.pageProps && cachedPodcast.status !== 404) {
+    return toPodcastResult(cachedPodcast.pageProps)
+  }
+
+  const [episodePage, podcastPage] = await Promise.all([
+    loadPage('episode', parsed.id),
+    loadPage('podcast', parsed.id),
+  ])
+
   if (episodePage.pageProps && episodePage.status !== 404) {
     return toEpisodeResult(episodePage.pageProps)
   }
 
-  const podcastPage = await loadPage('podcast', parsed.id)
   if (podcastPage.pageProps && podcastPage.status !== 404) {
     return toPodcastResult(podcastPage.pageProps)
   }
@@ -603,6 +685,88 @@ export const resolveXiaoyuzhou = createServerFn({ method: 'GET' })
       }
     }
   })
+
+const CLIENT_CACHE_TTL = 5 * 60 * 1000
+const CLIENT_CACHE_LIMIT = 30
+const clientResolveCache = new Map<string, { at: number; result: ResolveResult }>()
+const clientResolveInFlight = new Map<string, Promise<ResolveResult>>()
+
+function clientCacheKey(raw: string): string {
+  const parsed = parseXiaoyuzhouInput(raw)
+  return parsed ? `${parsed.kind}:${parsed.id}` : raw.trim()
+}
+
+export function getCachedResolve(raw: string): ResolveResult | null {
+  if (typeof window === 'undefined') {
+    return null
+  }
+  const key = clientCacheKey(raw)
+  const hit = clientResolveCache.get(key)
+  if (!hit) {
+    return null
+  }
+  if (Date.now() - hit.at >= CLIENT_CACHE_TTL) {
+    clientResolveCache.delete(key)
+    return null
+  }
+  clientResolveCache.delete(key)
+  clientResolveCache.set(key, hit)
+  return hit.result
+}
+
+export async function resolveXiaoyuzhouCached(
+  raw: string,
+): Promise<ResolveResult> {
+  if (typeof window === 'undefined') {
+    return resolveXiaoyuzhou({ data: raw })
+  }
+
+  const key = clientCacheKey(raw)
+  const cached = getCachedResolve(raw)
+  if (cached) {
+    return cached
+  }
+
+  const pending = clientResolveInFlight.get(key)
+  if (pending) {
+    return pending
+  }
+
+  const promise = resolveXiaoyuzhou({ data: raw })
+    .then((result) => {
+      if (result.ok) {
+        if (clientResolveCache.size >= CLIENT_CACHE_LIMIT) {
+          const oldest = clientResolveCache.keys().next().value
+          if (oldest !== undefined) {
+            clientResolveCache.delete(oldest)
+          }
+        }
+        const entry = { at: Date.now(), result }
+        clientResolveCache.set(key, entry)
+        const canonicalKey =
+          result.data.kind === 'episode'
+            ? `episode:${result.data.episode.eid}`
+            : `podcast:${result.data.podcast.pid}`
+        if (canonicalKey !== key) {
+          clientResolveCache.set(canonicalKey, entry)
+        }
+      }
+      return result
+    })
+    .finally(() => {
+      clientResolveInFlight.delete(key)
+    })
+
+  clientResolveInFlight.set(key, promise)
+  return promise
+}
+
+export function prefetchXiaoyuzhou(raw: string): void {
+  if (typeof window === 'undefined' || !parseXiaoyuzhouInput(raw)) {
+    return
+  }
+  void resolveXiaoyuzhouCached(raw).catch(() => {})
+}
 
 export function sanitizeFilename(value: string, maxLength = 90): string {
   const cleaned = value

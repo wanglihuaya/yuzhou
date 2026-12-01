@@ -37,7 +37,11 @@ function CommandDialog({
   showCloseButton = false,
   commandProps,
   ...props
-}: React.ComponentProps<typeof Dialog> & {
+}: {
+  open?: boolean
+  defaultOpen?: boolean
+  onOpenChange?: (open: boolean) => void
+  children?: React.ReactNode
   title?: string
   description?: string
   className?: string

@@ -1,29 +1,29 @@
-"use client"
+'use client'
 
-import * as React from "react"
-import { cn } from "cn"
-import { Progress as ProgressPrimitive } from "radix-ui"
+import * as React from 'react'
+import { Progress as KumoProgressPrimitive } from '@cloudflare/kumo/primitives/progress'
+
+import { cn } from '@/lib/utils'
 
 function Progress({
   className,
   value,
   ...props
-}: React.ComponentProps<typeof ProgressPrimitive.Root>) {
+}: React.ComponentProps<typeof KumoProgressPrimitive.Root>) {
   return (
-    <ProgressPrimitive.Root
+    <KumoProgressPrimitive.Root
       data-slot="progress"
-      className={cn(
-        "relative flex h-1 w-full items-center overflow-x-hidden rounded-full bg-muted",
-        className
-      )}
+      value={value}
+      className={cn('w-full', className)}
       {...props}
     >
-      <ProgressPrimitive.Indicator
-        data-slot="progress-indicator"
-        className="size-full flex-1 bg-primary transition-all"
-        style={{ transform: `translateX(-${100 - (value || 0)}%)` }}
-      />
-    </ProgressPrimitive.Root>
+      <KumoProgressPrimitive.Track className="relative h-full w-full overflow-hidden rounded-full bg-kumo-fill">
+        <KumoProgressPrimitive.Indicator
+          data-slot="progress-indicator"
+          className="h-full bg-kumo-brand transition-[width] duration-200 ease-out"
+        />
+      </KumoProgressPrimitive.Track>
+    </KumoProgressPrimitive.Root>
   )
 }
 

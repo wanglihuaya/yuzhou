@@ -16,6 +16,7 @@ export interface PlaybackProgress {
 }
 
 const PROGRESS_KEY = 'cosmos-archive:progress'
+const RATE_KEY = 'cosmos-archive:rate'
 
 /** Old episodes fall off once the list grows past this many entries. */
 const PROGRESS_LIMIT = 200
@@ -25,6 +26,8 @@ const MIN_RESUME_SECONDS = 5
 
 /** Positions this close to the end count as finished. */
 const END_MARGIN_SECONDS = 8
+
+let memoryCache: Record<string, PlaybackProgress> | null = null
 
 function isProgress(value: unknown): value is PlaybackProgress {
   if (!value || typeof value !== 'object') {
@@ -45,15 +48,20 @@ function readAll(): Record<string, PlaybackProgress> {
   if (typeof window === 'undefined') {
     return {}
   }
+  if (memoryCache !== null) {
+    return memoryCache
+  }
 
   try {
     const raw = window.localStorage.getItem(PROGRESS_KEY)
     if (!raw) {
-      return {}
+      memoryCache = {}
+      return memoryCache
     }
     const parsed: unknown = JSON.parse(raw)
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return {}
+      memoryCache = {}
+      return memoryCache
     }
 
     const entries: Record<string, PlaybackProgress> = {}
@@ -67,9 +75,11 @@ function readAll(): Record<string, PlaybackProgress> {
         }
       }
     }
-    return entries
+    memoryCache = entries
+    return memoryCache
   } catch {
-    return {}
+    memoryCache = {}
+    return memoryCache
   }
 }
 
@@ -88,9 +98,48 @@ function writeAll(entries: Record<string, PlaybackProgress>): void {
       trimmed[id] = value
     }
 
+    memoryCache = trimmed
     window.localStorage.setItem(PROGRESS_KEY, JSON.stringify(trimmed))
   } catch {
     // Storage is optional; ignore quota or privacy-mode failures.
+  }
+}
+
+export function getPlaybackProgress(id: string): PlaybackProgress | null {
+  if (!id || typeof window === 'undefined') {
+    return null
+  }
+  const entry = readAll()[id]
+  if (!entry || entry.position < MIN_RESUME_SECONDS) {
+    return null
+  }
+  if (isFinished(entry.position, entry.duration)) {
+    return null
+  }
+  return entry
+}
+
+export function loadPlaybackRate(): number {
+  if (typeof window === 'undefined') {
+    return 1
+  }
+  try {
+    const raw = window.localStorage.getItem(RATE_KEY)
+    const parsed = raw ? Number(raw) : NaN
+    return Number.isFinite(parsed) && parsed >= 0.5 && parsed <= 3 ? parsed : 1
+  } catch {
+    return 1
+  }
+}
+
+export function savePlaybackRate(rate: number): void {
+  if (typeof window === 'undefined') {
+    return
+  }
+  try {
+    window.localStorage.setItem(RATE_KEY, String(rate))
+  } catch {
+    // Ignore quota or privacy-mode failures.
   }
 }
 

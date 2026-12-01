@@ -19,12 +19,16 @@ import {
   type LibraryItem,
 } from '@/lib/library'
 
+const DESKTOP_PANEL_KEY = 'cosmos-archive:desktop-panel'
+
 interface LibraryContextValue {
   /** Opened episodes/podcasts, newest first (localStorage). */
   history: LibraryItem[]
   /** Favorited podcasts/shows, newest first (localStorage). */
   favorites: LibraryItem[]
   addHistory: (item: LibraryItem) => void
+  removeHistory: (url: string) => void
+  restoreHistory: (items: LibraryItem[]) => void
   /** Toggle a show; returns true when it is now favorited. */
   toggleFavorite: (item: LibraryItem) => boolean
   removeFavorite: (url: string) => void
@@ -42,7 +46,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [history, setHistory] = useState<LibraryItem[]>([])
   const [favorites, setFavorites] = useState<LibraryItem[]>([])
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const [desktopPanelOpen, setDesktopPanelOpen] = useState(true)
+  const [desktopPanelOpen, setDesktopPanelOpenState] = useState(true)
   const favoritesRef = useRef<LibraryItem[]>([])
 
   useEffect(() => {
@@ -50,6 +54,23 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     const stored = loadFavorites()
     favoritesRef.current = stored
     setFavorites(stored)
+    try {
+      const savedPanel = window.localStorage.getItem(DESKTOP_PANEL_KEY)
+      if (savedPanel === 'false') {
+        setDesktopPanelOpenState(false)
+      }
+    } catch {
+      // Ignore storage failures.
+    }
+  }, [])
+
+  const setDesktopPanelOpen = useCallback((open: boolean) => {
+    setDesktopPanelOpenState(open)
+    try {
+      window.localStorage.setItem(DESKTOP_PANEL_KEY, String(open))
+    } catch {
+      // Ignore storage failures.
+    }
   }, [])
 
   const addHistory = useCallback((item: LibraryItem) => {
@@ -61,6 +82,20 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       saveHistory(next)
       return next
     })
+  }, [])
+
+  const removeHistory = useCallback((url: string) => {
+    setHistory((current) => {
+      const next = current.filter((existing) => existing.url !== url)
+      saveHistory(next)
+      return next
+    })
+  }, [])
+
+  const restoreHistory = useCallback((items: LibraryItem[]) => {
+    const next = items.slice(0, HISTORY_LIMIT)
+    setHistory(next)
+    saveHistory(next)
   }, [])
 
   const toggleFavorite = useCallback((item: LibraryItem) => {
@@ -98,6 +133,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       history,
       favorites,
       addHistory,
+      removeHistory,
+      restoreHistory,
       toggleFavorite,
       removeFavorite,
       clearHistory,
@@ -110,11 +147,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       history,
       favorites,
       addHistory,
+      removeHistory,
+      restoreHistory,
       toggleFavorite,
       removeFavorite,
       clearHistory,
       sidebarOpen,
       desktopPanelOpen,
+      setDesktopPanelOpen,
     ],
   )
 

@@ -204,7 +204,7 @@ async function networkFirstPage(request) {
     const response = await fetch(request, { cache: 'no-cache' })
     if (response.ok) {
       const cache = await caches.open(PAGE_CACHE)
-      cache.put(request, response.clone())
+      cache.put(request, response.clone()).catch(() => {})
     }
     return response
   } catch {
@@ -225,11 +225,15 @@ async function cacheFirst(request) {
     return cached
   }
 
-  const response = await fetch(request)
-  if (response.ok) {
-    cache.put(request, response.clone())
+  try {
+    const response = await fetch(request)
+    if (response.ok) {
+      cache.put(request, response.clone()).catch(() => {})
+    }
+    return response
+  } catch {
+    return Response.error()
   }
-  return response
 }
 
 async function staleWhileRevalidate(request) {
@@ -238,7 +242,7 @@ async function staleWhileRevalidate(request) {
   const revalidate = fetch(request)
     .then((response) => {
       if (response.ok) {
-        cache.put(request, response.clone())
+        cache.put(request, response.clone()).catch(() => {})
       }
       return response
     })
